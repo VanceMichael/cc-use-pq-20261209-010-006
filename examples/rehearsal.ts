@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { catalogue, notices, files, faded, packet } from './stock.js';
 
 const folder=await mkdtemp(join(tmpdir(),'swatch-check-'));
-const paths=Object.fromEntries(['stock','notices','archive','report','bad','faded','second','release']
+const paths=Object.fromEntries(['stock','notices','archive','report','bad','faded','second','release','channel','ticket','forged']
   .map(label=>[label,join(folder,label)]));
 const argumentsFor=[];
 for (const [index,wire] of files().entries()) {
@@ -39,7 +39,17 @@ try {
   assert.equal(area.area.misses,9);
   assert.equal(call(['issue',paths.second,paths.release]).count,1);
   assert.equal(call(['recheck',paths.second,paths.release]).ok,true);
-  console.log(JSON.stringify({confirmed:true,altered:area.product,misses:area.area.misses,undamaged:'scarf'}));
+  const channel={outlet:'storefront',permitsRender:true,needsDetail:true,heroLimit:1,products:['coat']};
+  await writeFile(paths.channel,JSON.stringify(channel));
+  const ticketed=call(['ticket',paths.archive,paths.channel,paths.ticket]);
+  assert.equal(ticketed.slots,2);
+  assert.equal(call(['confirm',paths.archive,paths.ticket]).ok,true);
+  const ticket=JSON.parse(await readFile(paths.ticket,'utf8'));
+  assert.equal(ticket.slots[0].label,'演示效果图');
+  ticket.slots[0].label='实拍照片';
+  await writeFile(paths.forged,JSON.stringify(ticket));
+  assert.equal(call(['confirm',paths.archive,paths.forged],2).ok,false);
+  console.log(JSON.stringify({confirmed:true,altered:area.product,misses:area.area.misses,undamaged:'scarf',ticketSlots:ticketed.slots}));
 } finally {
   await rm(folder,{recursive:true,force:true});
 }

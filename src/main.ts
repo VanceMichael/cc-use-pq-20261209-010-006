@@ -9,6 +9,7 @@ import { arrangeShelf, releaseSummary, traceImage } from './review/shelves.js';
 import { displayCards, productCard, reviewCatalogue } from './review/decision.js';
 import { comparisonCard, issueList, nextActions } from './desk/diagnostic.js';
 import { issueRelease, patchPreview, sampleImage, verifyRelease, verifyReview, verifySameEvidence } from './desk/proof.js';
+import { confirmTicket, issueTicket } from './desk/tickets.js';
 
 const commands=[
   'pack EDITABLE IMAGE','inspect IMAGE','layout IMAGE',
@@ -19,7 +20,7 @@ const commands=[
   'area EVIDENCE PRODUCT IMAGE AREA','actions EVIDENCE','issues EVIDENCE',
   'display EVIDENCE','trace EVIDENCE IMAGE','shelf EVIDENCE CHANNEL','summary EVIDENCE','compare OLD-EVIDENCE NEW-EVIDENCE',
   'equivalent OLD-EVIDENCE NEW-EVIDENCE','issue EVIDENCE RELEASE [PRODUCT ...]',
-  'recheck EVIDENCE RELEASE',
+  'recheck EVIDENCE RELEASE','ticket EVIDENCE CHANNEL TICKET','confirm EVIDENCE TICKET',
 ];
 
 function print(value:unknown):void {
@@ -171,6 +172,20 @@ async function consulting(command:string,args:string[]):Promise<boolean> {
   }
   if (command==='recheck' && args.length===2) {
     const verified=verifyRelease(await audit(args[0]),await readJson(args[1],MAX_FORM_BYTES));
+    print(verified);
+    if (!verified.ok) {
+      process.exitCode=2;
+    }
+    return true;
+  }
+  if (command==='ticket' && args.length===3) {
+    const ticket=issueTicket(await audit(args[0]),await readJson(args[1],MAX_FORM_BYTES));
+    await outputFile(args[2],textFile(ticket));
+    print({output:args[2],seal:ticket.seal,slots:ticket.slots.length});
+    return true;
+  }
+  if (command==='confirm' && args.length===2) {
+    const verified=confirmTicket(await audit(args[0]),await readJson(args[1],MAX_FORM_BYTES));
     print(verified);
     if (!verified.ok) {
       process.exitCode=2;

@@ -17,6 +17,7 @@ export interface Card {
   purpose:Purpose;
   source:string;
   disclosure:'present'|'missing'|'inconsistent'|'optional';
+  label:string|null;
   state:'valid'|'hold';
   areas:AreaResult[];
   reasons:string[];
@@ -57,7 +58,8 @@ function checkDisclosure(image:FrozenImage,notice:Notice|undefined):Card['disclo
 }
 
 function card(reference:FrozenImage|null,image:FrozenImage,notices:Map<string,Notice>,product:ProductImages):Card {
-  const disclosure=checkDisclosure(image,notices.get(image.id));
+  const notice=notices.get(image.id);
+  const disclosure=checkDisclosure(image,notice);
   const areas=reference ? compareImage(reference,image,product.spec.areas) : [];
   const reasons=[];
   if (disclosure==='missing' || disclosure==='inconsistent') {
@@ -72,7 +74,7 @@ function card(reference:FrozenImage|null,image:FrozenImage,notices:Map<string,No
     }
   }
   return {id:image.id,checksum:image.fingerprint,origin:image.origin,purpose:image.purpose,source:image.source,
-    disclosure,areas,reasons,state:reasons.length?'hold':'valid'};
+    disclosure,label:notice?.label??null,areas,reasons,state:reasons.length?'hold':'valid'};
 }
 
 function decide(product:ProductImages, notices:Map<string,Notice>):ProductDecision {

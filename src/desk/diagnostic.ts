@@ -24,7 +24,7 @@ export function comparisonCard(report:Review,productValue:string,imageValue:stri
     throw new EvidenceError('missing',`area ${areaId} has no comparison in this review`);
   }
   return { product:product.id,revision:product.revision,image:item.id,reference:product.reference,
-    fingerprint:item.checksum,source:report.source,state:item.state,disclosure:item.disclosure,area };
+    fingerprint:item.checksum,source:report.source,state:item.state,disclosure:item.disclosure,label:item.label,area };
 }
 
 export function nextActions(report:Review) {

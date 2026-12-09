@@ -7,6 +7,7 @@ import { compareReports, disclosureInventory, mismatchInventory } from '../src/r
 import { arrangeShelf, releaseSummary, traceImage } from '../src/review/shelves.js';
 import { comparisonCard, issueList, nextActions } from '../src/desk/diagnostic.js';
 import { issueRelease, patchPreview, sampleImage, verifyRelease, verifyReview, verifySameEvidence } from '../src/desk/proof.js';
+import { confirmTicket, issueTicket } from '../src/desk/tickets.js';
 
 const source=()=>reviewCatalogue(catalogue,notices,files());
 
@@ -168,6 +169,120 @@ test('the same verified product may qualify for one channel and fail another',()
   const needing=arrangeShelf(report,{...display,needsDetail:true});
   assert.equal(needing.decisions[1].gaps[0],'channel requires a detail photograph');
   assert.throws(()=>arrangeShelf(report,{...display,products:['missing']}),/unknown product/);
+});
+
+const photoHero={...hero,id:'coat-hero-b',origin:'photograph',author:'desk'};
+const twoHeroFiles=()=>[...files(),packet(photoHero)];
+const twoHeroSource=()=>reviewCatalogue(catalogue,notices,twoHeroFiles());
+
+test('each selected slot shows the statement registered for its own image',()=>{
+  const report=twoHeroSource();
+  assert.deepEqual(report.ready,['coat','scarf']);
+  const shelf=arrangeShelf(report,{outlet:'web',permitsRender:true,needsDetail:true,heroLimit:2,products:['coat']});
+  const assets=shelf.decisions[0].assets;
+  assert.deepEqual(assets.map(row=>[row.id,row.disclosure,row.label]),[
+    ['coat-hero','present','演示效果图'],
+    ['coat-hero-b','optional',null],
+    ['coat-detail','optional',null],
+  ]);
+  assert.equal(traceImage(report,'coat-hero').label,'演示效果图');
+  assert.equal(traceImage(report,'coat-hero-b').label,null);
+  assert.equal(comparisonCard(report,'coat','coat-hero','body').label,'演示效果图');
+});
+
+test('a channel can pull one slot while the remaining assets stay listed',()=>{
+  const report=twoHeroSource();
+  const rule={outlet:'web',permitsRender:true,needsDetail:false,heroLimit:2,products:['coat'],pull:['coat-hero']};
+  const coat=arrangeShelf(report,rule).decisions[0];
+  assert.equal(coat.listed,true);
+  assert.deepEqual(coat.assets.map(row=>row.id),['coat-hero-b','coat-detail']);
+  assert.deepEqual(coat.pulled.map(row=>[row.id,row.label]),[['coat-hero','演示效果图']]);
+  const emptied=arrangeShelf(report,{...rule,pull:['coat-hero','coat-hero-b'],products:['coat','scarf']});
+  assert.equal(emptied.decisions[0].listed,false);
+  assert.deepEqual(emptied.decisions[0].gaps,['no qualifying hero for this channel']);
+  assert.equal(emptied.decisions[1].listed,true);
+  const noDetail=arrangeShelf(report,{...rule,needsDetail:true,pull:['coat-detail']});
+  assert.deepEqual(noDetail.decisions[0].gaps,['channel requires a detail photograph']);
+  assert.throws(()=>arrangeShelf(report,{...rule,pull:['scarf-hero']}),/not displayed on this channel/);
+  assert.throws(()=>arrangeShelf(report,{...rule,pull:['coat-hero','coat-hero']}),/duplicate pulled image/);
+});
+
+test('a display ticket binds each statement to its image and position on the page',()=>{
+  const report=twoHeroSource();
+  const channel={outlet:'web',permitsRender:true,needsDetail:false,heroLimit:2,products:['coat']};
+  const ticket=issueTicket(report,channel);
+  assert.equal(ticket.collection,'winter-fabric');
+  assert.equal(ticket.outlet,'web');
+  assert.deepEqual(ticket.slots.map(row=>[row.position,row.image,row.label]),[
+    [0,'coat-hero','演示效果图'],[1,'coat-hero-b',null],[2,'coat-detail',null],
+  ]);
+  assert.equal(confirmTicket(report,ticket).ok,true);
+  assert.equal(confirmTicket(report,JSON.parse(JSON.stringify(ticket))).ok,true);
+  const forged=structuredClone(ticket);
+  forged.slots[0].label=null;
+  forged.slots[1].label='演示效果图';
+  assert.equal(confirmTicket(report,forged).ok,false);
+  const shuffled=structuredClone(ticket);
+  shuffled.slots.reverse();
+  assert.equal(confirmTicket(report,shuffled).ok,false);
+  assert.throws(()=>confirmTicket(report,{seal:ticket.seal}),/lacks expected fields/);
+});
+
+test('a missing statement in fresh evidence cannot inherit the previous ticket',()=>{
+  const report=twoHeroSource();
+  const channel={outlet:'web',permitsRender:true,needsDetail:false,heroLimit:2,products:['coat']};
+  const ticket=issueTicket(report,channel);
+  const silent=reviewCatalogue(catalogue,[],twoHeroFiles());
+  assert.throws(()=>confirmTicket(silent,ticket),/cannot display/);
+  assert.throws(()=>issueTicket(silent,channel),/review did not clear/);
+  const reworded=reviewCatalogue(catalogue,[{image:'coat-hero',label:'场景效果图',origin:'render'}],twoHeroFiles());
+  assert.equal(confirmTicket(reworded,ticket).ok,false);
+  const updated=issueTicket(reworded,channel);
+  assert.notEqual(updated.seal,ticket.seal);
+  assert.equal(updated.slots[0].label,'场景效果图');
+  assert.equal(confirmTicket(reworded,updated).ok,true);
+});
+
+test('removing the first image leaves statements on their own images, not their slots',()=>{
+  const report=twoHeroSource();
+  const channel={outlet:'web',permitsRender:true,needsDetail:false,heroLimit:2,products:['coat']};
+  const ticket=issueTicket(report,channel);
+  const dropped=reviewCatalogue(catalogue,notices,
+    [packet(original),packet(photoHero),packet(detail),packet(scarf),packet(scarfProof)]);
+  assert.deepEqual(dropped.ready,['coat','scarf']);
+  assert.deepEqual(dropped.orphaned,['coat-hero']);
+  assert.equal(confirmTicket(dropped,ticket).ok,false);
+  const movedOn=issueTicket(dropped,channel);
+  assert.deepEqual(movedOn.slots.map(row=>[row.position,row.image,row.label]),
+    [[0,'coat-hero-b',null],[1,'coat-detail',null]]);
+  assert.equal(confirmTicket(dropped,movedOn).ok,true);
+});
+
+test('the same source material is ticketed independently for each channel',()=>{
+  const report=twoHeroSource();
+  const web=issueTicket(report,{outlet:'web',permitsRender:true,needsDetail:false,heroLimit:2,products:['coat']});
+  const print=issueTicket(report,{outlet:'print',permitsRender:false,needsDetail:true,heroLimit:1,products:['coat']});
+  assert.notEqual(web.selection,print.selection);
+  assert.notEqual(web.seal,print.seal);
+  assert.deepEqual(print.slots.map(row=>row.image),['coat-hero-b','coat-detail']);
+  assert.equal(confirmTicket(report,web).ok,true);
+  assert.equal(confirmTicket(report,print).ok,true);
+  const misrouted=structuredClone(web);
+  misrouted.outlet='print';
+  assert.equal(confirmTicket(report,misrouted).ok,false);
+});
+
+test('a reworded statement is reported even when its status stays present',()=>{
+  const before=source();
+  const after=reviewCatalogue(catalogue,[{image:'coat-hero',label:'新声明',origin:'render'}],files());
+  const delta=compareReports(before,after);
+  assert.equal(delta.changes.length,1);
+  assert.equal(delta.changes[0].id,'coat');
+  const image=delta.changes[0].images.find(row=>row.id==='coat-hero');
+  assert.equal(image?.oldDisclosure,'present');
+  assert.equal(image?.newDisclosure,'present');
+  assert.equal(image?.oldLabel,'演示效果图');
+  assert.equal(image?.newLabel,'新声明');
 });
 
 test('patch and point evidence agree with independent image samples',()=>{

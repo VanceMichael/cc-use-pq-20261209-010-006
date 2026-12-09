@@ -33,11 +33,12 @@ function cardChanges(before:Card[],after:Card[]) {
     const right=b.get(id);
     const areas=areaChanges(left?.areas??[],right?.areas??[]);
     if (!areas.length && left?.checksum===right?.checksum && left?.state===right?.state &&
-        left?.disclosure===right?.disclosure) {
+        left?.disclosure===right?.disclosure && left?.label===right?.label) {
       return [];
     }
     return [{id,prior:left?.state??null,current:right?.state??null,
       oldDisclosure:left?.disclosure??null,newDisclosure:right?.disclosure??null,
+      oldLabel:left?.label??null,newLabel:right?.label??null,
       oldChecksum:left?.checksum??null,newChecksum:right?.checksum??null,areas}];
   });
 }
